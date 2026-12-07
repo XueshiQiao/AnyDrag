@@ -5,8 +5,18 @@
     <link>https://github.com/XueshiQiao/AnyDrag</link>
     <language>en</language>
     <item>
-      <title>Version 26.11.129</title>
-      <description><![CDATA[<h3>What's New in 26.11.129</h3>
+      <title>Version 26.12.130</title>
+      <description><![CDATA[<h3>What's New in 26.12.130</h3>
+<ul>
+  <li><b>AnyDrag no longer intercepts mouse buttons that none of your features use</b> — Until now AnyDrag intercepted every right, middle and side button press, even with all of its right-button and middle-button features turned off. That got in the way of right-button gesture tools such as BetterAndBetter. Now the right button is intercepted only while <b>Window tiling</b> is on or resizing is set to the right button (and a primary modifier is chosen), and the middle and side buttons only while a <b>Middle-click action</b> or <b>Move windows with a side button</b> is on. Note that <b>Window tiling</b> (modifier + right-click opens the tiling panel) is on by default: to keep AnyDrag away from the right button completely, turn it off under <b>Settings → Window Drag</b>. Thanks to @287736913 for tracking down the cause and suggesting the fix (<a href="https://github.com/XueshiQiao/AnyDrag/issues/70">#70</a>).</li>
+</ul>
+
+<h3>26.12.130 更新内容</h3>
+<ul>
+  <li><b>修复：没开右键或中键功能时，AnyDrag 也会拦截这些按键</b> — 之前不管设置怎么选，AnyDrag 都会拦截右键、中键和侧键，因此会和 BetterAndBetter 这类右键手势工具冲突。现在只有「窗口平铺」开着、或者「窗口缩放」用的是右键（并且选了主修饰键）时，AnyDrag 才会拦截右键；只有「鼠标中键动作」不是关闭、或者「用侧键移动窗口」开着时，才会拦截中键和侧键。注意「窗口平铺」（按住修饰键 + 右键打开平铺面板）默认是开的：想让 AnyDrag 完全不碰右键，请在「设置 → 窗口拖动」里把它关掉。感谢 @287736913 查清原因并给出修复建议（<a href="https://github.com/XueshiQiao/AnyDrag/issues/70">#70</a>）。</li>
+</ul>
+
+<h3>What's New in 26.11.129</h3>
 <ul>
   <li><b>More Apps</b> — Settings has a new <b>More Apps</b> page that lists my other apps. Click <b>Get</b> and AnyDrag downloads the app, checks that it is signed by the same developer, puts it in your Applications folder and opens it. Each row also has a button that leads to the app's source on GitHub or to its App Store page.</li>
   <li><b>Easier to find</b> — The <b>More Apps by Author…</b> item in the menu bar menu and the entry on the About page now open this page instead of the website.</li>
@@ -467,11 +477,11 @@
   <li><b>诊断设置默认可见</b> — 「标题栏 Y 偏移」(对微信等顶栏非标准的应用有用)和「模拟点击标记」现在默认显示在「设置 → 通用 → 诊断」中,设置会持久保存,并新增「重置」按钮可还原为默认的 3 px。</li>
   <li><b>Bug 修复与稳定性改进</b></li>
 </ul>]]></description>
-      <pubDate>Tue, 17 Nov 2026 13:57:31 +0000</pubDate>
-      <sparkle:version>129</sparkle:version>
-      <sparkle:shortVersionString>26.11.129</sparkle:shortVersionString>
+      <pubDate>Mon, 07 Dec 2026 05:39:02 +0000</pubDate>
+      <sparkle:version>130</sparkle:version>
+      <sparkle:shortVersionString>26.12.130</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/XueshiQiao/AnyDrag/releases/download/v26.11.129/AnyDrag.dmg" length="5010469" type="application/octet-stream" sparkle:edSignature="Oql8nBNsBCCOtnEtLw1y/XGOr26VdzjJyE0IdzgFUIQAE3LElHAFxkmrDxI7RPo4heUx2ZedADHopo6rAWotCw==" />
+      <enclosure url="https://github.com/XueshiQiao/AnyDrag/releases/download/v26.12.130/AnyDrag.dmg" length="5012354" type="application/octet-stream" sparkle:edSignature="HVuzRm4ecJBTTKnECsVqJLzO5qegsHOQud0MwMEguvJGQO8pZTrq4nOuv+LDTXjFgwL4aA8AIEdXuBV5y6kpCQ==" />
     </item>
   </channel>
 </rss>
