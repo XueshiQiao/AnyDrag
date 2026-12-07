@@ -217,6 +217,9 @@ final class DragEngine {
             // the main thread (config apply + chip toggle), same as every other
             // `modifiers` write.
             hyperCapslockSource.setEnabled(modifiers.contains(.hyper))
+            // Clearing every chip (or picking one again) changes whether the
+            // right button is tapped — see `wantedEventMask()`.
+            if oldValue.isEmpty != modifiers.isEmpty { scheduleEventMaskRefresh() }
         }
     }
     /// AnyDrag's link to HyperCapslock. Owns the cross-process CapsLock-hold
@@ -770,7 +773,10 @@ final class DragEngine {
     /// - Left button + `flagsChanged`: always (move, maximize, left-click
     ///   resize, linked-resize dividers; modifier release closes the panel).
     /// - Right button: only when modifier + right-click opens the tiling
-    ///   panel or starts a resize.
+    ///   panel or starts a resize, and a primary modifier is chosen. With no
+    ///   modifier `matchesConfiguredModifier` never matches, so every right
+    ///   click would pass straight through — and the Settings toggles that
+    ///   would turn these features off are disabled in that state.
     /// - Middle / side buttons: only when a middle-button action or the side
     ///   button window drag is on.
     ///
@@ -781,7 +787,7 @@ final class DragEngine {
             .leftMouseDown, .leftMouseDragged, .leftMouseUp,
             .flagsChanged,
         ]
-        if tilingEnabled || resizeTrigger == .rightClick {
+        if !modifiers.isEmpty, tilingEnabled || resizeTrigger == .rightClick {
             types += [.rightMouseDown, .rightMouseDragged, .rightMouseUp]
         }
         if middleAction != .off || sideButtonDragEnabled {
