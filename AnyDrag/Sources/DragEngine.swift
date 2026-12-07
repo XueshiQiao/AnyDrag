@@ -237,12 +237,16 @@ final class DragEngine {
     let threeFingerSource = ThreeFingerTouchSource()
     var dragEnabled: Bool = true
     var maximizeEnabled: Bool = true
-    var tilingEnabled: Bool = true
+    var tilingEnabled: Bool = true {
+        didSet { if oldValue != tilingEnabled { scheduleEventMaskRefresh() } }
+    }
     /// How the resize-from-anywhere gesture is triggered (right-click,
     /// modifier+left-click, or off). Single source of truth; the two booleans
     /// below are derived from it so the gesture logic keeps reading the same
     /// flags it always has.
-    var resizeTrigger: ResizeTrigger = .rightClick
+    var resizeTrigger: ResizeTrigger = .rightClick {
+        didSet { if oldValue != resizeTrigger { scheduleEventMaskRefresh() } }
+    }
     /// True when resize is on the modifier+right-drag path. Drives
     /// `handleRightMouseDown` (suppress-and-defer vs. open the TilingPanel).
     var resizeEnabled: Bool { resizeTrigger == .rightClick }
@@ -316,6 +320,7 @@ final class DragEngine {
             // If the user changes the middle-button action mid-gesture, abort
             // the in-flight tile so a stale gesture can't apply on release.
             guard oldValue != middleAction else { return }
+            scheduleEventMaskRefresh()
             let hasInFlight = cbState.withLock { $0.tileTarget != nil }
             guard hasInFlight else { return }
             abortTileGesture()
@@ -334,7 +339,10 @@ final class DragEngine {
                 state.sideButtonEnabled = newValue
                 return true
             }
-            if changed { resetSideButtonState(keepLeftUp: true) }
+            if changed {
+                resetSideButtonState(keepLeftUp: true)
+                scheduleEventMaskRefresh()
+            }
         }
     }
     /// `mouseEventButtonNumber` of the side button that starts the drag:
@@ -421,6 +429,8 @@ final class DragEngine {
     /// effectively unreachable, which we accept rather than introducing
     /// teardown coordination across threads.
     private var tapUserInfo: UnsafeMutableRawPointer?
+    /// Event mask the running tap was created with. Main thread only.
+    private var tapEventMask: CGEventMask = 0
 
     /// State shared between the tap-callback thread and main thread,
     /// guarded by one unfair lock to avoid Swift data races. The fast-path
@@ -656,22 +666,8 @@ final class DragEngine {
         // Just attempt `CGEvent.tapCreate` and treat its result as the
         // ground truth; we update the cache from the actual outcome.
 
-        // Build the mask via a typed reduce — the bare `|` chain of 9
-        // `1 << X.rawValue` terms tripped Swift 6's type-check budget on the
-        // GH Actions runner (Xcode 17 / Swift 6.1) even though Xcode 15
-        // locally accepted it. Each `flag` step is independently typed,
-        // which keeps the inference linear.
-        let maskedTypes: [CGEventType] = [
-            .leftMouseDown, .leftMouseDragged, .leftMouseUp,
-            .rightMouseDown, .rightMouseDragged, .rightMouseUp,
-            .otherMouseDown, .otherMouseDragged, .otherMouseUp,
-            // Modifier transitions — used only to auto-dismiss the TilingPanel
-            // when the primary modifier is released (issue #29). Never consumed.
-            .flagsChanged,
-        ]
-        let eventMask: CGEventMask = maskedTypes.reduce(into: CGEventMask(0)) { mask, type in
-            mask |= CGEventMask(1) << type.rawValue
-        }
+        let eventMask = wantedEventMask()
+        tapEventMask = eventMask
 
         // Retain `self` exactly once across the engine's lifetime. Reused on
         // re-start so we never accumulate unbalanced retains.
@@ -759,8 +755,60 @@ final class DragEngine {
         tapDisableCount = 0
         startBackstopTimer()
 
-        Self.log.info("start(): tap created OK")
+        Self.log.info("start(): tap created OK, event mask \(String(eventMask, radix: 16))")
         Self.log.info("config: modifier=\(self.modifiers.symbol) drag=\(self.dragEnabled) threeFinger=\(self.threeFingerDragEnabled) max=\(self.maximizeEnabled) tile=\(self.tilingEnabled) resizeTrigger=\(self.resizeTrigger.rawValue)/\(self.leftResizeModifier.symbol) middle=\(self.middleAction.rawValue) tileDragOnly=\(self.tileByDirectionDragOnly) linkedResize=\(self.linkedResizeEnabled) overlayEdgeSafe=\(self.overlayEdgeSafeEnabled) yOffset=\(self.strategy.titleBarYOffset) fixedTitleBarX=\(self.strategy.useFixedTitleBarX) leftInset=\(self.strategy.titleBarLeftInset) rightInset=\(self.strategy.titleBarRightInset) perAppYOffsets=\(self.perAppTitleBarYOffsetsByBundleID.count) perAppXOffsets=\(self.perAppTitleBarXOffsetsByBundleID.count) debugDot=\(self.strategy.showDebugDot)")
+    }
+
+    // MARK: - Event mask
+
+    /// The event types the tap listens to, derived from the current settings
+    /// (issue #70). The tap is `.defaultTap` (active), so every event type in
+    /// its mask passes through our callback before the apps and taps behind
+    /// us see it. Listening to buttons no feature uses only adds latency, and
+    /// it collided with right-button gesture tools such as BetterAndBetter.
+    ///
+    /// - Left button + `flagsChanged`: always (move, maximize, left-click
+    ///   resize, linked-resize dividers; modifier release closes the panel).
+    /// - Right button: only when modifier + right-click opens the tiling
+    ///   panel or starts a resize.
+    /// - Middle / side buttons: only when a middle-button action or the side
+    ///   button window drag is on.
+    ///
+    /// Built via a typed reduce — a bare `|` chain of `1 << X.rawValue` terms
+    /// tripped Swift 6's type-check budget on the GH Actions runner.
+    private func wantedEventMask() -> CGEventMask {
+        var types: [CGEventType] = [
+            .leftMouseDown, .leftMouseDragged, .leftMouseUp,
+            .flagsChanged,
+        ]
+        if tilingEnabled || resizeTrigger == .rightClick {
+            types += [.rightMouseDown, .rightMouseDragged, .rightMouseUp]
+        }
+        if middleAction != .off || sideButtonDragEnabled {
+            types += [.otherMouseDown, .otherMouseDragged, .otherMouseUp]
+        }
+        return types.reduce(into: CGEventMask(0)) { mask, type in
+            mask |= CGEventMask(1) << type.rawValue
+        }
+    }
+
+    /// A setting that decides the event mask changed. A tap's mask is fixed at
+    /// creation, so when the wanted mask differs from the running tap's, the
+    /// tap is rebuilt (`stop()` + `start()`). Hops to main so a batch of
+    /// settings applied together costs one rebuild: the first hop rebuilds,
+    /// the rest find the masks equal and do nothing. Any gesture in flight is
+    /// dropped by `stop()`, which is fine — these settings only change from
+    /// the Settings window.
+    private func scheduleEventMaskRefresh() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let running = self.cbState.withLock { $0.tap != nil }
+            let wanted = self.wantedEventMask()
+            guard running, wanted != self.tapEventMask else { return }
+            Self.log.info("event mask \(String(self.tapEventMask, radix: 16)) -> \(String(wanted, radix: 16)); rebuilding tap")
+            self.stop()
+            self.start()
+        }
     }
 
     func stop() {
