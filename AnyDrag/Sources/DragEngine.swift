@@ -2022,14 +2022,18 @@ final class DragEngine {
     /// between the dispatch and now.
     private func presentTileCancelDot(at origin: CGPoint) {
         snapAssistOverlay.hide()
-        let target: (pid: pid_t, app: String, frame: CGRect)? = cbState.withLock { state in
+        let target: (pid: pid_t, windowID: CGWindowID, app: String, frame: CGRect)? = cbState.withLock { state in
             guard let t = state.tileTarget else { return nil }
-            return (t.pid, t.app, t.frame)
+            return (t.pid, t.windowID, t.app, t.frame)
         }
         guard let target else { return }
         tileCancelDot.multiDisplayEnabled = multiDisplayBentoEnabled
         tileCancelDot.borderEnabled = bentoBorderEnabled
         tileCancelDot.windowActionsEnabled = bentoWindowActionsEnabled
+        // Main thread, so reading `savedFrames` is safe (same as the right-click
+        // panel). No record → nothing to restore → the strip's Restore is greyed out.
+        tileCancelDot.restoreAvailable = bentoWindowActionsEnabled
+            && savedFrame(windowID: target.windowID, pid: target.pid, currentFrame: target.frame) != nil
         tileCancelDot.material = bentoMaterial
         tileCancelDot.tint = bentoTint
         tileCancelDot.edgeSafeEnabled = overlayEdgeSafeEnabled
@@ -3067,8 +3071,8 @@ final class DragEngine {
         return false
     }
 
-    /// Commit one of the bento's window actions on the gesture's window. All
-    /// three are single AX calls made once at release — nothing per-frame.
+    /// Commit one of the bento's window actions on the gesture's window. Each
+    /// is a single AX call made once at release — nothing per-frame.
     private func performWindowAction(_ action: WindowAction,
                                      target: (pid: pid_t, windowID: CGWindowID, frame: CGRect, app: String)) {
         guard axGuardOrAbort("performWindowAction") else { return }
@@ -3087,6 +3091,13 @@ final class DragEngine {
             done = pressWindowButton(axWindow, kAXCloseButtonAttribute, name: "close", app: target.app)
         case .minimize:
             done = minimizeWindow(axWindow, app: target.app)
+        case .restore:
+            // Unlinks the window itself, and leaves it alone if the record
+            // vanished since the panel opened (the strip greys Restore out
+            // when there was none to begin with).
+            restoreOriginalFrame(axWindow, windowID: target.windowID, pid: target.pid,
+                                 app: target.app, currentFrame: target.frame)
+            done = false
         case .fullScreen:
             done = toggleFullScreen(axWindow, app: target.app)
         }

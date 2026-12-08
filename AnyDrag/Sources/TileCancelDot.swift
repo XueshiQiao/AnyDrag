@@ -219,7 +219,8 @@ final class TileCancelDot: NSPanel {
     // Plan E″ in docs/bento-minimize-placement-mockups.html: when
     // `windowActionsEnabled`, the CURRENT card (or the lone single-display
     // card) gains a strip under its grid — a small close square on the left,
-    // minimize across the middle, a small full-screen square on the right.
+    // minimize across the middle, then small restore and full-screen squares
+    // on the right (restore added for issue #72).
     // Monochrome, styled like the tiles above it.
 
     /// Height added under the grid. The grid's own bottom padding already
@@ -230,10 +231,10 @@ final class TileCancelDot: NSPanel {
     fileprivate static var actionStripAreaHeight: CGFloat {
         actionStripHeight - actionStripTuck + chromePadding
     }
-    /// Close and full screen are squares; minimize takes the rest.
+    /// Close, restore and full screen are squares; minimize takes the rest.
     fileprivate static let actionSquareSize: CGFloat = 26
 
-    /// The three segments' rects inside a card rect (non-flipped, any
+    /// The strip segments' rects inside a card rect (non-flipped, any
     /// coordinate space — the result is in the same space as `card`). The one
     /// place this geometry lives: the hit test and the drawing both read it.
     static func actionRects(inCard card: NSRect) -> [(action: WindowAction, rect: NSRect)] {
@@ -245,7 +246,8 @@ final class TileCancelDot: NSPanel {
         return [
             (.close, NSRect(x: left, y: y, width: square, height: h)),
             (.minimize, NSRect(x: left + square + tileGap, y: y,
-                               width: right - left - 2 * (square + tileGap), height: h)),
+                               width: right - left - 3 * (square + tileGap), height: h)),
+            (.restore, NSRect(x: right - 2 * square - tileGap, y: y, width: square, height: h)),
             (.fullScreen, NSRect(x: right - square, y: y, width: square, height: h)),
         ]
     }
@@ -289,8 +291,15 @@ final class TileCancelDot: NSPanel {
     /// as `borderEnabled`, without adding a line. Ships as `.accent`.
     var tint: BentoTint = .accent
 
-    /// Show the close / minimize / full-screen strip under the current card.
+    /// Show the close / minimize / restore / full-screen strip under the current card.
     var windowActionsEnabled: Bool = true
+    /// Whether the target window has a frame AnyDrag can put it back to. Set
+    /// before `show`; false greys out the strip's Restore segment and makes it
+    /// inert, like the right-click panel's disabled Restore button.
+    var restoreAvailable: Bool = true
+    /// `restoreAvailable` as of the last `show`, for the same reason as
+    /// `actionsShown`.
+    private var restoreShown: Bool = true
     /// `windowActionsEnabled` as of the last `show` — the layout was built
     /// for that value, so the hit test must use it too.
     private var actionsShown: Bool = false
@@ -480,6 +489,7 @@ final class TileCancelDot: NSPanel {
         let cancelCenter = NSPoint(x: contentFrame.midX, y: contentFrame.minY + strip + Self.panelHeight / 2)
         gestureOriginNS = cancelCenter
         actionsShown = windowActionsEnabled
+        restoreShown = restoreAvailable
         layoutOriginNS = layoutOrigin
         displayLayout = nil
         displayOffset = .zero
@@ -515,6 +525,7 @@ final class TileCancelDot: NSPanel {
             withActionStrip: windowActionsEnabled
         )
         actionsShown = windowActionsEnabled
+        restoreShown = restoreAvailable
 
         // Anchor: the current card's GRID center aligned to the click point,
         // so the cursor starts in the center (cancel) cell — the title row
@@ -653,6 +664,7 @@ final class TileCancelDot: NSPanel {
                 let strip = card.isCurrent && actionsShown
                 view.content.footerHeight = strip ? Self.actionStripAreaHeight : 0
                 view.content.showsActions = strip
+                view.content.restoreEnabled = restoreShown
                 view.content.activeAction = nil
                 view.content.label = card.label
                 view.content.isCurrent = card.isCurrent
@@ -677,6 +689,7 @@ final class TileCancelDot: NSPanel {
             view.content.titleAreaHeight = 0
             view.content.footerHeight = actionsShown ? Self.actionStripAreaHeight : 0
             view.content.showsActions = actionsShown
+            view.content.restoreEnabled = restoreShown
             view.content.activeAction = nil
             view.content.label = nil
             view.content.isCurrent = false
@@ -881,7 +894,7 @@ final class TileCancelDot: NSPanel {
             if actionsShown,
                let current = layout.first(where: { $0.isCurrent }),
                let action = Self.action(at: local, inCard: current.cardRect) {
-                return .action(action)
+                return actionHit(action)
             }
             return Self.resolveMultiDisplay(cursorLocal: local, layout: layout)
                 .map { .tile(screen: $0.screen, zone: $0.zone) }
@@ -889,11 +902,20 @@ final class TileCancelDot: NSPanel {
             // The strip wins over the cells: the single card's cells extend
             // to infinity, so the bottom row also covers the strip.
             if actionsShown, let card = singleCardRectNS, let action = Self.action(at: cursorNS, inCard: card) {
-                return .action(action)
+                return actionHit(action)
             }
             return resolveSingleDisplay(cursorNS: cursorNS)
                 .map { .tile(screen: $0.screen, zone: $0.zone) }
         }
+    }
+
+    /// A greyed-out Restore is inert: hovering it selects nothing, so a
+    /// release there cancels like the center ring. It must still claim the
+    /// spot (rather than fall through) — on a single display the cells
+    /// extend under the strip, and a release meant for Restore must not tile.
+    private func actionHit(_ action: WindowAction) -> BentoHit? {
+        if action == .restore, !restoreShown { return nil }
+        return .action(action)
     }
 
     private static func action(at point: NSPoint, inCard card: NSRect) -> WindowAction? {
@@ -1151,6 +1173,8 @@ private final class BentoCardContentView: NSView {
     var footerHeight: CGFloat = 0
     /// Draw the close / minimize / full-screen strip under the grid.
     var showsActions: Bool = false
+    /// False draws the Restore segment greyed out (nothing recorded to restore).
+    var restoreEnabled: Bool = true
     var activeAction: WindowAction?
     /// Optional wash over the glass. Stored as the option, not a resolved
     /// colour: every other colour in here is resolved inside `draw`, where
@@ -1249,6 +1273,7 @@ private final class BentoCardContentView: NSView {
     private func drawActionStrip(accent: NSColor) {
         for (action, rect) in TileCancelDot.actionRects(inCard: bounds) {
             let isActive = action == activeAction
+            let isDisabled = action == .restore && !restoreEnabled
             let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
             if isActive {
                 accent.withAlphaComponent(0.42).setFill()
@@ -1260,7 +1285,9 @@ private final class BentoCardContentView: NSView {
                 Self.tileBgColor.setFill()
                 path.fill()
             }
-            let ink: NSColor = isActive ? .white : Self.miniPreviewIdleFill
+            let ink: NSColor = isActive ? .white
+                : isDisabled ? Self.miniPreviewIdleFill.withAlphaComponent(0.3)
+                : Self.miniPreviewIdleFill
             let iconSize: CGFloat = 12
             if action == .minimize {
                 // Icon + label, centered together.
@@ -1298,6 +1325,16 @@ private final class BentoCardContentView: NSView {
             path.move(to: p(9, 3)); path.line(to: p(3, 9))
         case .minimize:
             path.move(to: p(2.5, 6)); path.line(to: p(9.5, 6))
+        case .restore:
+            // A counter-clockwise arrow, like the right-click panel's
+            // `arrow.counterclockwise`: a three-quarter ring from the top round
+            // to the left, with the head at the top pointing left.
+            let center = p(6, 6.4)
+            let radius = 3.8 * u
+            path.appendArc(withCenter: center, radius: radius, startAngle: 90, endAngle: 180, clockwise: true)
+            let tip = NSPoint(x: center.x, y: center.y + radius)
+            path.move(to: NSPoint(x: tip.x + 2.2 * u, y: tip.y + 2 * u)); path.line(to: tip)
+            path.line(to: NSPoint(x: tip.x + 2.2 * u, y: tip.y - 2 * u))
         case .fullScreen:
             // Two arrows pointing out to opposite corners.
             path.move(to: p(7, 2)); path.line(to: p(10, 2)); path.line(to: p(10, 5))
