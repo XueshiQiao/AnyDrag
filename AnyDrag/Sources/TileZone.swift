@@ -152,12 +152,16 @@ enum TileZone {
 
 // MARK: - Window actions (the bento's action strip)
 
-/// The close / minimize / full-screen strip under the current card's grid.
+/// The close / minimize / restore / full-screen strip under the current
+/// card's grid.
 /// Unlike a `TileZone` these don't produce a rect: they act on the window
 /// itself.
 enum WindowAction: CaseIterable {
     case close
     case minimize
+    /// Put the window back to the frame it had before AnyDrag first moved it —
+    /// the same record the right-click panel's Restore uses (issue #72).
+    case restore
     /// The same native full-screen toggle as a window's own green button.
     /// Filling the display is already the top-middle cell.
     case fullScreen
@@ -167,6 +171,7 @@ enum WindowAction: CaseIterable {
         switch self {
         case .close:      return NSLocalizedString("windowAction.close", comment: "")
         case .minimize:   return NSLocalizedString("windowAction.minimize", comment: "")
+        case .restore:    return NSLocalizedString("windowAction.restore", comment: "")
         case .fullScreen: return NSLocalizedString("windowAction.fullScreen", comment: "")
         }
     }
@@ -175,6 +180,8 @@ enum WindowAction: CaseIterable {
         switch self {
         case .close:      return "close"
         case .minimize:   return "minimize"
+        // Same key as the right-click panel's Restore, so the two add up.
+        case .restore:    return "restore_original"
         case .fullScreen: return "full_screen"
         }
     }

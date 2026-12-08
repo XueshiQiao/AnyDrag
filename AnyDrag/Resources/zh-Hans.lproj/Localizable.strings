@@ -23,6 +23,7 @@
 "tile.minimize" = "最小化";
 "windowAction.close" = "关闭窗口";
 "windowAction.minimize" = "最小化窗口";
+"windowAction.restore" = "恢复原始大小";
 "windowAction.fullScreen" = "全屏";
 
 /* Settings — window titles */
@@ -98,8 +99,8 @@
 "bentoAppearance.section"        = "平铺面板外观";
 "feature.bentoBorder"           = "显示边框";
 "feature.bentoBorder.subtitle"  = "给平铺面板和上方的应用名标签描一道细边,盖在别的窗口上时更容易看清边界。";
-"feature.bentoWindowActions"          = "显示关闭、最小化、全屏按钮";
-"feature.bentoWindowActions.subtitle" = "在平铺面板下方加一条按钮,松开在上面即可关闭、最小化或全屏窗口。";
+"feature.bentoWindowActions"          = "显示关闭、最小化、恢复、全屏按钮";
+"feature.bentoWindowActions.subtitle" = "在平铺面板下方加一条按钮,松开在上面即可关闭、最小化、恢复原始大小或全屏窗口。";
 "feature.bentoMaterial"          = "面板材质";
 "feature.bentoMaterial.subtitle" = "面板的毛玻璃底。默认跟随系统,和窗口很接近;换成深色或更实的材质,会更容易和背后的窗口分开。";
 "feature.bentoTint"          = "面板染色";
